@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { solveRiver, toStrategyNode, type RiverSpot, type SolveProgress, type SolvedRiver } from '@/strategy/solved/river';
 import { CardText } from '@/ui/Card';
-import { parseCard } from '@/engine/cards';
+import { gridCell, parseCard } from '@/engine/cards';
 import { HandDetail } from './HandDetail';
 import { RangeGrid } from './RangeGrid';
 import { SpotForm } from './SpotForm';
@@ -13,7 +13,9 @@ import { TreeNav } from './TreeNav';
  * Every number on this screen comes from the solver; the exploitability badge says how
  * close to exact equilibrium it got.
  */
-export function MatrixView() {
+export interface SolverRequest { id: number; spot: RiverSpot; path: string[]; hand?: string }
+
+export function MatrixView({ request }: { request?: SolverRequest | null }) {
   const [solved, setSolved] = useState<SolvedRiver | null>(null);
   const [nodeId, setNodeId] = useState(0);
   const [cell, setCell] = useState<number | null>(null);
@@ -21,21 +23,27 @@ export function MatrixView() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const onSolve = async (spot: RiverSpot) => {
+  const onSolve = async (spot: RiverSpot, path: string[] = [], hand?: string) => {
     setBusy(true);
     setError('');
     setProgress(null);
     try {
       const result = await solveRiver(spot, { onProgress: setProgress });
       setSolved(result);
-      setNodeId(0);
-      setCell(null);
+      const target = result.solver.nodes.find((n) => n.path.join(' ') === path.join(' '));
+      setNodeId(target ? target.id : 0);
+      setCell(hand ? handCell(hand) : null);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
+
+  // Opened from the drill: load that spot into the form, solve it, jump to the decision.
+  useEffect(() => {
+    if (request) onSolve(request.spot, request.path, request.hand);
+  }, [request?.id]);
 
   const node = useMemo(() => (solved ? toStrategyNode(solved, nodeId) : null), [solved, nodeId]);
 
@@ -45,7 +53,7 @@ export function MatrixView() {
       <p class="muted">
         Heads-up river spots solved to Nash equilibrium with CFR+. The answer is exact for the ranges and bet sizes you enter.
       </p>
-      <SpotForm busy={busy} onSolve={onSolve} />
+      <SpotForm key={request?.id ?? 0} initial={request?.spot} busy={busy} onSolve={(spot) => onSolve(spot)} />
 
       {busy && progress && (
         <p class="status" role="status">
@@ -73,4 +81,11 @@ export function MatrixView() {
       )}
     </section>
   );
+}
+
+/** "AhKd" -> its cell index in the 13x13 grid. */
+function handCell(hand: string): number {
+  const a = parseCard(hand.slice(0, 2)), b = parseCard(hand.slice(2, 4));
+  const { row, col } = gridCell(a > b ? [a, b] : [b, a]);
+  return row * 13 + col;
 }

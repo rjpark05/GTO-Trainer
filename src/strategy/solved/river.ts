@@ -12,6 +12,10 @@ export interface RiverSpot {
   tree: TreeConfig;
 }
 
+/** Default precision: stop once exploitability is under this % of the pot. The drill and the
+ * Solver tab both use it, so a drill spot reviewed in the Solver shows identical numbers. */
+export const SOLVE_TARGET_PCT = 0.3;
+
 export interface SolveProgress { iterations: number; exploitabilityPct: number }
 
 export interface SolvedRiver {
@@ -36,7 +40,7 @@ export async function solveRiver(
   spot: RiverSpot,
   opts: { targetPct?: number; maxIterations?: number; onProgress?: (p: SolveProgress) => void } = {},
 ): Promise<SolvedRiver> {
-  const { targetPct = 0.2, maxIterations = 2000, onProgress } = opts;
+  const { targetPct = SOLVE_TARGET_PCT, maxIterations = 2000, onProgress } = opts;
   const board = parseBoard(spot.board);
   const oop = rangeCombos(spot.oop, board), ip = rangeCombos(spot.ip, board);
   if (!oop.combos.length || !ip.combos.length) throw new Error('Both ranges need at least one hand not blocked by the board');
